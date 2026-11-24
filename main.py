@@ -15,8 +15,33 @@ import argparse
 from pathlib import Path
 
 from src.data_loader import load_community, list_communities
+from src.model_q1 import CommunityModel
 
 RESULTS_DIR = Path(__file__).resolve().parent / "results"
+
+def run_q1(com, mode, out):
+
+    # Build and solve the model
+    results = CommunityModel(com, mode=mode).build().solve()
+
+    # Print results
+    print(f"\nMODEL {mode} - OUR RESULTS\n")
+    for key, value in results["summary"].items():
+        print(f"{key:25s}: {value:.4f}")
+
+    # Compare against official reference
+    if mode == "R":
+        print("\nMODEL R - OFFICIAL REFERENCE\n")
+        for key, value in com.contract.reference_model_R.items():
+            print(f"{key:25s}: {value:.4f}")
+
+    # Save results
+    out.mkdir(parents=True, exist_ok=True)
+    results["individual"].to_csv(out / "individual.csv", index=False)
+    results["community"].to_csv(out / "community.csv")
+
+    print(f"\nOutputs written to {out}")
+    return results
 
 
 def main() -> None:
@@ -25,6 +50,8 @@ def main() -> None:
     ap.add_argument("--day", default="d1", help="d1 (base case) ... d7")
     ap.add_argument("--members", action="store_true", help="print the Assignment 1 summary of every member")
     ap.add_argument("--demo", action="store_true", help="run the scenario-generation demonstration")
+    ap.add_argument("--question", choices=["Q1"], default=None, help="question to solve")
+    ap.add_argument("--mode", choices=["R", "I", "C"], default="R", help="community model")
     args = ap.parse_args()
 
     com = load_community(args.community, day=args.day)
@@ -40,6 +67,10 @@ def main() -> None:
     if args.demo:
         import runpy
         runpy.run_module("src.scenario_generation", run_name="__main__")
+
+    if args.question == "Q1":
+        out = RESULTS_DIR / args.community / args.day / "Q1" / args.mode
+        run_q1(com, args.mode, out)
 
 
 if __name__ == "__main__":
