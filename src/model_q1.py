@@ -235,6 +235,20 @@ class CommunityModel:
 
         individual = pd.DataFrame(rows)
 
+        # Consumer characteristics
+        individual["archetype"] = individual["consumer_id"].map(
+            {d.consumer_id: d.archetype for d in self.data.members}
+        )
+
+        individual["c_L"] = individual["consumer_id"].map(
+            {d.consumer_id: d.linear_disutility for d in self.data.members}
+        )
+
+        # Flexibility metrics
+        individual["abs_deviation"] = individual["dev_up"] + individual["dev_dn"]
+
+        individual["disutility"] = individual["c_L"] * individual["abs_deviation"]
+
         # Aggregated hourly results
         community = individual.groupby("hour")[
             ["import", "export", "load", "pv", "charge", "discharge"]
@@ -248,13 +262,30 @@ class CommunityModel:
         community["cap"] = self.data.contract.capacity_limit_kW
         community["exceedance"] = np.maximum(community["import"] - community["cap"], 0.0)
 
+        # Physical feeder flows
+        community["net_flow"] = community["import"] - community["export"]
+        community["net_import"] = np.maximum(community["net_flow"], 0.0)
+        community["net_export"] = np.maximum(-community["net_flow"], 0.0)
+        community["net_exceedance"] = np.maximum(community["net_import"] - community["cap"], 0.0)
+
         # Summary metrics
         summary = {
             "cost_DKK": self.m.ObjVal,
             "daily_import_kWh": community["import"].sum(),
             "peak_import_kW": community["import"].max(),
             "exceedance_kWh": community["exceedance"].sum(),
-            "congested_hours": (community["exceedance"] > 1e-6).sum()
+            "congested_hours": (community["exceedance"] > 1e-6).sum(),
+            "daily_net_import_kWh": community["net_import"].sum(),
+            "daily_net_export_kWh": community["net_export"].sum(),
+            "peak_net_import_kW": community["net_import"].max(),
+            "net_exceedance_kWh": community["net_exceedance"].sum(),
+            "max_net_exceedance_kW": community["net_exceedance"].max(),
+            "net_congested_hours": (community["net_exceedance"] > 1e-6).sum(),
+            "net_hours_within_cap": (community["net_exceedance"] <= 1e-6).sum(),
+            "net_peak_hour": community["net_import"].idxmax(),
+            "total_disutility_DKK": individual["disutility"].sum(),
+            "total_abs_deviation_kWh": individual["abs_deviation"].sum(),
+            "total_consumption_kWh": individual["load"].sum(),
         }
 
         # Individual contract results
