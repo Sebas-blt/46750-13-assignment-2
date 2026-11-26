@@ -152,6 +152,44 @@ def sensitivity_sweep(com, reference, parameter, values, out):
     return pd.DataFrame(rows)
 
 
+# Combined discount and cap sensitivity
+def sweep_discount_cap(com, reference, discounts, cap_multipliers, out):
+
+    rows = []
+
+    for cap_multiplier in cap_multipliers:
+
+        for beta in discounts:
+
+            scenario = modify_contract(com, "cap", cap_multiplier)
+            scenario.contract.tariff_discount_ratio = beta
+            reference_summary = update_reference(reference, scenario)
+
+            for mode in ["R", "I", "C"]:
+
+                if mode == "R":
+                    summary = reference_summary
+                else:
+                    results = CommunityModel(scenario, mode=mode).build().solve()
+                    summary = results["summary"]
+
+                row = {
+                    "mode": mode,
+                    "discount": beta,
+                    "cap_multiplier": cap_multiplier,
+                    "cap_kW": scenario.contract.capacity_limit_kW.mean(),
+                    "penalty_DKK_per_kWh": scenario.contract.penalty_DKK_per_kWh
+                }
+
+                row.update(calculate_metrics(summary, reference_summary))
+                rows.append(row)
+
+            print(f"Cap multiplier: {cap_multiplier:.2f} | Discount: {beta:.2f}", flush=True)
+
+        pd.DataFrame(rows).to_csv(out / "discount_cap_sweep.csv", index=False)
+
+    return pd.DataFrame(rows)
+
 # Run all sensitivity analyses
 if __name__ == "__main__":
 
@@ -180,6 +218,8 @@ if __name__ == "__main__":
     # Combine all sensitivity results
     all_results = pd.concat([discount_results, cap_results, penalty_results], ignore_index=True)
     all_results.to_csv(out / "all_sensitivity_results.csv", index=False)
+    # Combined discount and cap sensitivity
+    discount_cap_results = sweep_discount_cap(com, reference, discounts, cap_multipliers, out)
 
     print("\nALL SENSITIVITY ANALYSES COMPLETED")
     print(f"Results saved in: {out}")
