@@ -204,7 +204,7 @@ if __name__ == "__main__":
     # Sensitivity parameter ranges
     discounts = np.unique(np.round(np.append(np.linspace(0, 1, 21), com.contract.tariff_discount_ratio), 10))
     cap_multipliers = np.unique(np.round(np.append(np.linspace(0.5, 2.0, 31), 1.0), 10))
-    penalties = sorted(set([0, 0.5, 1, 2, 3, 4, 5, 7.5, 10, 12.5, 15, 20] + [com.contract.penalty_DKK_per_kWh]))
+    penalties = sorted(set([0.5, 1, 2, 3, 4, 5, 7.5, 10, 12.5, 15, 20] + [com.contract.penalty_DKK_per_kWh]))
 
     # Discount sensitivity
     discount_results = sensitivity_sweep(com, reference, "discount", discounts, out)

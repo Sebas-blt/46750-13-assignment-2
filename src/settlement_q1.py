@@ -52,6 +52,7 @@ def run_settlement(com):
 
             elif mode == "I":
                 payment = (d.energy_price + (1-beta) * d.import_tariff) * imp - (d.energy_price - (1-beta) * d.export_tariff) * exp
+                payment += beta * d.import_tariff * hourly["exceedance"].to_numpy()
                 penalty = alpha * hourly["exceedance"].sum()
 
             elif mode == "C":
@@ -92,7 +93,7 @@ def run_settlement(com):
 
     community["payments_collected"] = prices * community["net_flow"]
     community["energy_cost"] = com.energy_price * community["net_flow"]
-    community["tariff_cost"] = (1-beta) * (com.import_tariff * community["import"] + com.export_tariff * community["export"])
+    community["tariff_cost"] = (1-beta) * (com.import_tariff * community["import"] + com.export_tariff * community["export"]) + beta * com.import_tariff * community["exceedance"]
     community["penalty_cost"] = alpha * community["exceedance"]
 
     community["external_cost"] = community["energy_cost"] + community["tariff_cost"] + community["penalty_cost"]
@@ -121,6 +122,35 @@ def run_settlement(com):
 if __name__ == "__main__":
 
     com = load_community("base", day="d1")
+
+    # Limit case validation
+    reference = CommunityModel(com, mode="R").build()
+    reference.solve()
+
+    central = CommunityModel(com, mode="C").build()
+
+    # Remove community cap
+    central.m.remove(list(central.con["community_cap"].values()))
+
+    # Apply reference objective coefficients to individual flows
+    for name, variables in reference.var.items():
+        for key, variable in variables.items():
+            central.var[name][key].Obj = variable.Obj
+
+    # Remove external exchange costs
+    for name in ["community_import", "community_export", "community_exceedance"]:
+        for variable in central.var[name].values():
+            variable.Obj = 0.0
+
+    central.m.update()
+    central.solve()
+
+    print("Reference cost:", reference.m.ObjVal)
+    print("Central limit case cost:", central.m.ObjVal)
+
+    assert np.isclose(reference.m.ObjVal, central.m.ObjVal, atol=1e-6, rtol=0)
+
+    print("Limit case validation: PASSED")
 
     settlement, community, budget, hourly = run_settlement(com)
 

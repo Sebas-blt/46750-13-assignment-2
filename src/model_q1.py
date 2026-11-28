@@ -92,7 +92,7 @@ class CommunityModel:
                     - (d.energy_price[t] - (1-beta)*d.export_tariff) * exp[d.consumer_id, t]
                     + d.pv_marginal_cost * pv[d.consumer_id, t]
                     + d.linear_disutility * (dev_up[d.consumer_id, t] + dev_dn[d.consumer_id, t])
-                    + alpha * self.var["exceedance"][d.consumer_id, t]
+                    + (alpha + beta*d.import_tariff) * self.var["exceedance"][d.consumer_id, t]
                     for d in self.data.members for t in T
                 ), GRB.MINIMIZE
             )
@@ -103,7 +103,7 @@ class CommunityModel:
                 gp.quicksum(
                     (members[I[0]].energy_price[t] + (1-beta)*members[I[0]].import_tariff) * self.var["community_import"][t]
                     - (members[I[0]].energy_price[t] - (1-beta)*members[I[0]].export_tariff) * self.var["community_export"][t]
-                    + alpha * self.var["community_exceedance"][t]
+                    + (alpha + beta*members[I[0]].import_tariff) * self.var["community_exceedance"][t]
                     for t in T
                 )
                 + gp.quicksum(
