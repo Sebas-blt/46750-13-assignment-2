@@ -6,6 +6,13 @@
     python main.py --members                         # also print every member's Assignment 1 summary
     python main.py --demo                            # also run the scenario-generation demonstration (Question 3)
 
+    Stuff for Q2
+    python main.py --question Q2 --variant cap
+    python main.py --question Q2 --variant polytope
+    python main.py --question Q2 --variant bb --time-limit 1800
+    python main.py --question Q2 --variant bb_ir --soft-ir --time-limit 1800
+    python -m src.sensitivity_q2
+
 No model is provided: build your Assignment 1 model class on the ``InputData`` of each member, then the community
 models of the assignment (R, I, C, DP, ...) on top of it, one function per experiment, writing to ``results/``.
 """
@@ -53,7 +60,13 @@ def main() -> None:
     ap.add_argument("--day", default="d1", help="d1 (base case) ... d7")
     ap.add_argument("--members", action="store_true", help="print the Assignment 1 summary of every member")
     ap.add_argument("--demo", action="store_true", help="run the scenario-generation demonstration")
-    ap.add_argument("--question", choices=["Q1"], default=None, help="question to solve")
+    ap.add_argument("--question", choices=["Q1", "Q2"], default=None, help="question to solve")
+    ap.add_argument("--variant", choices=["cap", "polytope", "bb", "bb_ir", "all"], default="cap", help="Q2 variant of the pricing model DP")
+    ap.add_argument("--ir", choices=["R", "I", "best"], default="best", help="Q2: benchmark of the individual-rationality constraint")
+    ap.add_argument("--soft-ir", action="store_true", help="Q2: relax IR with a penalty (reports the blocking members)")
+    ap.add_argument("--discriminate", action="store_true", help="Q2: per-member prices x_it = x_t + d_it")
+    ap.add_argument("--compl", choices=["bigM", "sos1", "sd"], default="bigM", help="Q2: linearisation of the lower-level optimality")
+    ap.add_argument("--time-limit", type=float, default=600, help="Q2: MILP time limit in seconds")
     ap.add_argument("--mode", choices=["R", "I", "C", "all"], default="R", help="community model")
     args = ap.parse_args()
 
@@ -70,6 +83,12 @@ def main() -> None:
     if args.demo:
         import runpy
         runpy.run_module("src.scenario_generation", run_name="__main__")
+
+    if args.question == "Q2":
+        from src.run_q2 import run_q2
+        q1_dir = RESULTS_DIR / args.community / args.day / "Q1"
+        run_q2(com, args.variant, RESULTS_DIR / args.community / args.day / "Q2", cache_dir=q1_dir, ir=args.ir, soft_ir=args.soft_ir,
+               discriminate=args.discriminate, compl=args.compl, time_limit=args.time_limit)
 
     if args.question == "Q1":
         out = RESULTS_DIR / args.community / args.day / "Q1"
