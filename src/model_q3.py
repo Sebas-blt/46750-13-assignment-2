@@ -433,16 +433,17 @@ if __name__ == "__main__":
     model.m.Params.MIPFocus = 1
     model.m.Params.OutputFlag = 1
 
-        # Extract saved solution without optimization
-    values = {}
+        # Solve the stochastic optimization model
+    model.m.optimize()
 
-    with open("q3_solution_5scenarios_BB_IR_I.sol", "r") as f:
-        for line in f:
-            if line.startswith("#"):
-                continue
-            parts = line.split()
-            if len(parts) == 2:
-                values[parts[0]] = float(parts[1])
+    if model.m.SolCount == 0:
+        print("No feasible solution found.")
+        raise SystemExit(1)
+
+    values = {
+        var.VarName: var.X
+        for var in model.m.getVars()
+    }
 
     def evaluate(expr):
         return expr.getConstant() + sum(
