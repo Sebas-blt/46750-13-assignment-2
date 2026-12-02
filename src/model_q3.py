@@ -433,7 +433,27 @@ if __name__ == "__main__":
     model.m.Params.MIPFocus = 1
     model.m.Params.OutputFlag = 1
 
-        # Solve the stochastic optimization model
+        # Optional warm start
+    from pathlib import Path
+
+    warm_start_file = Path("q3_debug_BB_IR_I.sol")
+
+    if warm_start_file.exists():
+        model.m.update()
+
+        with open(warm_start_file, "r") as f:
+            for line in f:
+                parts = line.split()
+                if len(parts) == 2 and parts[0].startswith("x["):
+                    var = model.m.getVarByName(parts[0])
+                    if var is not None:
+                        var.Start = float(parts[1])
+
+        print("Warm start loaded.")
+    else:
+        print("No warm start file found.")
+
+    # Solve the stochastic optimization model
     model.m.optimize()
 
     if model.m.SolCount == 0:
