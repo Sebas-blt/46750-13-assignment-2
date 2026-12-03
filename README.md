@@ -28,10 +28,12 @@ Run the four commands in this order (steps 2 and 3 are independent; step 4 reads
 |---|---|---|---|---|
 | 1 | `python main.py --question Q1 --mode all` | Solves the reference model R, the individual contracts I and the central dispatch C on the base case (day d1), prints R against the official reference values of the contract file, and compares the three models | `R/`, `I/`, `C/` (`individual.csv`: member x hour; `community.csv`: aggregate hourly), `comparison.csv` (summary metrics of the three models against R) | Table 3 |
 | 2 | `python -m src.sensitivity_q1` | Contract sweeps, one parameter at a time: discount beta in [0, 1] (21 values), cap scaled by 0.5-2.0 (31 values), penalty alpha in [0.5, 20] DKK/kWh (11 values); then the joint discount x cap grid | `sensitivity/{discount,cap,penalty}_sweep.csv` (metrics per value and model), `{discount,cap,penalty}_hourly.csv` (community profiles), `cap_individual.csv` (member x hour, cap sweep only), `discount_cap_sweep.csv` | Figs. 2-6 |
-| 3 | `python -m src.settlement_q1` | Limit-case validation (C without cap and with the full tariffs on each member's own flows reproduces R; the script stops with an error otherwise), then the dual settlement of C: internal prices, individual rationality of every member against R and I, budget of the manager | `settlement/individual_settlement.csv`, `hourly_settlement.csv`, `individual_hourly.csv`, `manager_budget.csv` | Table 4, Fig. 7 |
+| 3 | `python -m src.settlement_q1` | Limit-case validation (C without cap and with the full tariffs on each member's own flows reproduces R; the script stops with an error otherwise), then the dual settlement of C: internal prices, individual rationality of every member against R and I, budget of the manager. Also checks that the manager's surplus equals the congestion rent sum_t mu_t * cap_t, splits that rent per member (`congestion_rent_C_DKK`), and compares each member's exceedance under I with its physical lower bound (`unavoidable_exceedance_I_kWh`) | `settlement/individual_settlement.csv`, `hourly_settlement.csv`, `individual_hourly.csv`, `manager_budget.csv` | Table 4, Fig. 7 |
 | 4 | `python -m src.plotting_q1` | Draws every figure of Question 1 from the CSV files of steps 1-3 | `figures/01_...png` to `figures/11_...png` | Figs. 1-7 |
 
 Single models can also be solved one at a time: `python main.py --question Q1 --mode R` (or `I`, `C`).
+All four commands accept `--day d1`...`d7` and `--community <name>` (default: base case, d1); the outputs then go to
+`results/<community>/<day>/Q1/`. The report uses the base case only.
 Step 2 solves about 1 500 LPs and takes a few minutes; steps 1, 3 and 4 take seconds.
 
 **Figures of the report.**

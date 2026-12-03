@@ -1,3 +1,4 @@
+import argparse
 import numpy as np
 import pandas as pd
 from pathlib import Path
@@ -31,7 +32,8 @@ def run_settlement(com):
     for d in com.members:
 
         i = d.consumer_id
-        row = {"consumer_id": i, "archetype": d.archetype, "slope_class": d.slope_class}
+        asset = {(False, False): "none", (True, False): "PV", (False, True): "BAT", (True, True): "PV+BAT"}[(d.has_pv, d.has_battery)]
+        row = {"consumer_id": i, "archetype": d.archetype, "slope_class": d.slope_class, "asset_class": asset}
 
         for mode in ["R", "I", "C"]:
 
@@ -55,8 +57,17 @@ def run_settlement(com):
                 payment += beta * d.import_tariff * hourly["exceedance"].to_numpy()
                 penalty = alpha * hourly["exceedance"].sum()
 
+                # Exceedance under I and its physical lower bound: in hour t the member must import at least
+                # its minimum load minus its available PV and its maximum battery discharge, whatever the prices
+                discharge_max = d.battery_max_discharge_kW if d.has_battery else 0.0
+                min_import = np.maximum(d.load_lower_kWh - d.pv_available - discharge_max, 0.0)
+                row["exceedance_I_kWh"] = hourly["exceedance"].sum()
+                row["unavoidable_exceedance_I_kWh"] = np.maximum(min_import - com.contract.individual_capacity_limit_kW[i], 0.0).sum()
+
             elif mode == "C":
                 payment = prices * net
+                # Part of the payment due to the cap multiplier (negative: the member is paid for relieving the cap)
+                row["congestion_rent_C_DKK"] = (cap_duals * net).sum()
 
             total_cost = payment.sum() + pv_cost + disutility + penalty
 
@@ -77,6 +88,10 @@ def run_settlement(com):
 
         row["IR_vs_R"] = row["benefit_C_vs_R_DKK"] >= -1e-6
         row["IR_vs_I"] = row["benefit_C_vs_I_DKK"] >= -1e-6
+
+        # Benefit if the congestion rent were returned to the member that paid it
+        row["benefit_C_vs_R_excl_rent_DKK"] = row["benefit_C_vs_R_DKK"] + row["congestion_rent_C_DKK"]
+        row["benefit_C_vs_I_excl_rent_DKK"] = row["benefit_C_vs_I_DKK"] + row["congestion_rent_C_DKK"]
 
         rows.append(row)
 
@@ -107,7 +122,14 @@ def run_settlement(com):
         "external_cost_DKK": community["external_cost"].sum(),
         "manager_budget_DKK": community["manager_budget"].sum(),
         "members_satisfying_IR_vs_R": settlement["IR_vs_R"].sum(),
-        "members_satisfying_IR_vs_I": settlement["IR_vs_I"].sum()
+        "members_satisfying_IR_vs_I": settlement["IR_vs_I"].sum(),
+        # From the KKT conditions of C: surplus = sum_t mu_t * cap_t (the congestion rent)
+        "congestion_rent_DKK": (cap_duals * com.contract.capacity_limit_kW).sum(),
+        "members_satisfying_IR_vs_R_excl_rent": (settlement["benefit_C_vs_R_excl_rent_DKK"] >= -1e-6).sum(),
+        "members_satisfying_IR_vs_I_excl_rent": (settlement["benefit_C_vs_I_excl_rent_DKK"] >= -1e-6).sum(),
+        # The cap is never exceeded in C iff alpha + beta * tau_imp >= max_t mu_t
+        "max_cap_multiplier_DKK_per_kWh": cap_duals.max(),
+        "penalty_threshold_DKK_per_kWh": cap_duals.max() - beta * com.import_tariff,
     }
 
     # Consistency checks
@@ -115,13 +137,21 @@ def run_settlement(com):
     assert np.isclose(settlement["cost_I_DKK"].sum(), results["I"]["summary"]["cost_DKK"])
     assert np.isclose(settlement["cost_C_DKK"].sum() - budget["manager_budget_DKK"], results["C"]["summary"]["cost_DKK"])
     assert np.isclose(settlement["payment_C_DKK"].sum(), budget["payments_collected_DKK"])
+    assert np.isclose(budget["manager_budget_DKK"], budget["congestion_rent_DKK"], atol=1e-4)
+    assert np.isclose(settlement["congestion_rent_C_DKK"].sum(), budget["congestion_rent_DKK"], atol=1e-4)
+    assert (settlement["exceedance_I_kWh"] >= settlement["unavoidable_exceedance_I_kWh"] - 1e-6).all()
 
     return settlement, community, budget, pd.concat(hourly_rows, ignore_index=True)
 
 
 if __name__ == "__main__":
 
-    com = load_community("base", day="d1")
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--community", default="base", help="community file (default: base)")
+    ap.add_argument("--day", default="d1", help="day d1-d7 (default: d1)")
+    args = ap.parse_args()
+
+    com = load_community(args.community, day=args.day)
 
     # Limit case validation
     reference = CommunityModel(com, mode="R").build()
@@ -154,7 +184,7 @@ if __name__ == "__main__":
 
     settlement, community, budget, hourly = run_settlement(com)
 
-    out = Path(__file__).resolve().parents[1] / "results" / "base" / "d1" / "Q1" / "settlement"
+    out = Path(__file__).resolve().parents[1] / "results" / args.community / args.day / "Q1" / "settlement"
     out.mkdir(parents=True, exist_ok=True)
 
     settlement.to_csv(out / "individual_settlement.csv", index=False)

@@ -1,3 +1,4 @@
+import argparse
 import copy
 import numpy as np
 import pandas as pd
@@ -200,9 +201,14 @@ def sweep_discount_cap(com, reference, discounts, cap_multipliers, out):
 # Run all sensitivity analyses
 if __name__ == "__main__":
 
-    com = load_community("base", day="d1")
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--community", default="base", help="community file (default: base)")
+    ap.add_argument("--day", default="d1", help="day d1-d7 (default: d1)")
+    args = ap.parse_args()
 
-    out = Path(__file__).resolve().parents[1] / "results" / "base" / "d1" / "Q1" / "sensitivity"
+    com = load_community(args.community, day=args.day)
+
+    out = Path(__file__).resolve().parents[1] / "results" / args.community / args.day / "Q1" / "sensitivity"
     out.mkdir(parents=True, exist_ok=True)
 
     # Solve reference model once

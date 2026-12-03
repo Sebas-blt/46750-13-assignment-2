@@ -1,3 +1,4 @@
+import argparse
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
@@ -5,12 +6,26 @@ from pathlib import Path
 from matplotlib.colors import ListedColormap, BoundaryNorm
 from matplotlib.patches import Patch
 
-# Paths
-base = Path(__file__).resolve().parents[1] / "results" / "base" / "d1" / "Q1"
-sensitivity = base / "sensitivity"
-settlement = base / "settlement"
-out = base / "figures"
-out.mkdir(parents=True, exist_ok=True)
+from .data_loader import load_community
+
+
+# Paths and base-case contract (set by set_case; base case d1 by default)
+def set_case(community="base", day="d1"):
+
+    global base, sensitivity, settlement, out, base_point
+
+    base = Path(__file__).resolve().parents[1] / "results" / community / day / "Q1"
+    sensitivity = base / "sensitivity"
+    settlement = base / "settlement"
+    out = base / "figures"
+    out.mkdir(parents=True, exist_ok=True)
+
+    # (discount in %, mean cap in kW) of the contract of that case, marked on the heat map
+    contract = load_community(community, day=day).contract
+    base_point = (100 * contract.tariff_discount_ratio, contract.capacity_limit_kW.mean())
+
+
+set_case()
 
 # Plot settings
 colors = {"R": "#777777", "I": "#D97706", "C": "#2563A6"}
@@ -54,8 +69,7 @@ def plot_base_case():
 # 2. Base case: total community cost
 def plot_base_cost():
 
-    df = pd.read_csv(sensitivity / "discount_sweep.csv")
-    df = df[np.isclose(df["discount"], 0.75)].set_index("mode").loc[["R", "I", "C"]]
+    df = pd.read_csv(base / "comparison.csv", index_col=0).loc[["R", "I", "C"]]
 
     fig, ax = plt.subplots(figsize=(6, 4))
 
@@ -123,7 +137,7 @@ def plot_discount_cap():
 
     ax.pcolormesh(heatmap.columns.to_numpy() * 100, heatmap.index.to_numpy(), heatmap.to_numpy(), cmap=cmap, norm=norm, shading="nearest")
 
-    ax.scatter(75, 9.39, color="black", marker="x", s=70, label="Base case")
+    ax.scatter(*base_point, color="black", marker="x", s=70, label="Base case")
 
     legend = [
         Patch(color="#D1D5DB", label="Neither contract profitable"),
@@ -211,10 +225,21 @@ def plot_individual_rationality():
 
     df = pd.read_csv(settlement / "individual_settlement.csv")
 
+    # Group the members by asset class, then by slope (from the most to the least flexible)
+    order = {"none": 0, "PV": 1, "BAT": 2, "PV+BAT": 3}
+    df = df.assign(_k=df["asset_class"].map(order)).sort_values(["_k", "slope_class"]).reset_index(drop=True)
+
     x = np.arange(len(df))
     width = 0.38
 
     fig, ax = plt.subplots(figsize=(12, 5))
+
+    # Separate and label the asset classes
+    for k, (asset, group) in enumerate(df.groupby("_k", sort=True)):
+        if k > 0:
+            ax.axvline(group.index.min() - 0.5, color="grey", linewidth=0.8, linestyle=":")
+        ax.text(group.index.to_numpy().mean(), 1.02, group["asset_class"].iloc[0], transform=ax.get_xaxis_transform(),
+                ha="center", va="bottom", fontsize=10)
 
     ax.bar(x - width / 2, df["benefit_C_vs_R_DKK"], width, label="C vs R", color=colors["R"])
     ax.bar(x + width / 2, df["benefit_C_vs_I_DKK"], width, label="C vs I", color=colors["I"])
@@ -222,7 +247,8 @@ def plot_individual_rationality():
     ax.axhline(0, color="black", linewidth=1)
 
     ax.set_xticks(x, df["consumer_id"], rotation=45)
-    ax.set(ylabel="Individual benefit (DKK)", title="Individual rationality under dual settlement")
+    ax.set(ylabel="Individual benefit (DKK)")
+    ax.set_title("Individual rationality under dual settlement", pad=22)
     ax.legend()
 
     save(fig, "10_individual_rationality")
@@ -248,6 +274,12 @@ def plot_manager_budget():
 
 
 if __name__ == "__main__":
+
+    ap = argparse.ArgumentParser(description="Figures of Question 1")
+    ap.add_argument("--community", default="base", help="community file (default: base)")
+    ap.add_argument("--day", default="d1", help="day d1-d7 (default: d1)")
+    args = ap.parse_args()
+    set_case(args.community, args.day)
 
     plot_base_case()
     plot_base_cost()
