@@ -7,6 +7,10 @@ import pandas as pd
 from gurobipy import GRB
 from .data_loader import CommunityData, InputData
 
+# An hour counts as congested only if the import exceeds the cap by more than this (kWh). The shares of the contract
+# file are rounded, so under I the members' caps add up to the community cap only up to ~1e-5 kW
+EXCEEDANCE_TOL_KWH = 1e-3
+
 class CommunityModel:
 
     def __init__(self, data: CommunityData, mode="R", verbose=False):
@@ -274,14 +278,14 @@ class CommunityModel:
             "daily_import_kWh": community["import"].sum(),
             "peak_import_kW": community["import"].max(),
             "exceedance_kWh": community["exceedance"].sum(),
-            "congested_hours": (community["exceedance"] > 1e-6).sum(),
+            "congested_hours": (community["exceedance"] > EXCEEDANCE_TOL_KWH).sum(),
             "daily_net_import_kWh": community["net_import"].sum(),
             "daily_net_export_kWh": community["net_export"].sum(),
             "peak_net_import_kW": community["net_import"].max(),
             "net_exceedance_kWh": community["net_exceedance"].sum(),
             "max_net_exceedance_kW": community["net_exceedance"].max(),
-            "net_congested_hours": (community["net_exceedance"] > 1e-6).sum(),
-            "net_hours_within_cap": (community["net_exceedance"] <= 1e-6).sum(),
+            "net_congested_hours": (community["net_exceedance"] > EXCEEDANCE_TOL_KWH).sum(),
+            "net_hours_within_cap": (community["net_exceedance"] <= EXCEEDANCE_TOL_KWH).sum(),
             "net_peak_hour": community["net_import"].idxmax(),
             "total_disutility_DKK": individual["disutility"].sum(),
             "total_abs_deviation_kWh": individual["abs_deviation"].sum(),

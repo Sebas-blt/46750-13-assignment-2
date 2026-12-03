@@ -5,7 +5,7 @@ import pandas as pd
 from pathlib import Path
 
 from .data_loader import load_community
-from .model_q1 import CommunityModel
+from .model_q1 import CommunityModel, EXCEEDANCE_TOL_KWH
 
 
 # Calculate comparison metrics relative to R
@@ -71,14 +71,23 @@ def update_reference(reference, scenario):
     net_exceedance = np.maximum(community["net_import"].to_numpy() - cap, 0)
 
     summary["exceedance_kWh"] = exceedance.sum()
-    summary["congested_hours"] = (exceedance > 1e-6).sum()
+    summary["congested_hours"] = (exceedance > EXCEEDANCE_TOL_KWH).sum()
 
     summary["net_exceedance_kWh"] = net_exceedance.sum()
     summary["max_net_exceedance_kW"] = net_exceedance.max()
-    summary["net_congested_hours"] = (net_exceedance > 1e-6).sum()
-    summary["net_hours_within_cap"] = (net_exceedance <= 1e-6).sum()
+    summary["net_congested_hours"] = (net_exceedance > EXCEEDANCE_TOL_KWH).sum()
+    summary["net_hours_within_cap"] = (net_exceedance <= EXCEEDANCE_TOL_KWH).sum()
 
     return summary
+
+
+# Sanity check: central dispatch never costs more than the individual contracts (J^C <= J^I)
+def check_C_below_I(rows, tol=1e-6):
+
+    df = pd.DataFrame(rows)
+    keys = [c for c in ["value", "discount", "cap_multiplier"] if c in df.columns]
+    cost = df.pivot_table(index=keys, columns="mode", values="cost_DKK")
+    assert (cost["C"] <= cost["I"] + tol).all(), "J^C > J^I in some run: check the models"
 
 
 # Generic sensitivity analysis
@@ -157,6 +166,7 @@ def sensitivity_sweep(com, reference, parameter, values, out, save_individual=Fa
             pd.concat(individual_rows, ignore_index=True).to_csv(out / f"{parameter}_individual.csv", index=False)
         pd.concat(hourly_rows, ignore_index=True).to_csv(out / f"{parameter}_hourly.csv", index=False)
 
+    check_C_below_I(rows)
     return pd.DataFrame(rows)
 
 
@@ -196,6 +206,7 @@ def sweep_discount_cap(com, reference, discounts, cap_multipliers, out):
 
         pd.DataFrame(rows).to_csv(out / "discount_cap_sweep.csv", index=False)
 
+    check_C_below_I(rows)
     return pd.DataFrame(rows)
 
 # Run all sensitivity analyses
