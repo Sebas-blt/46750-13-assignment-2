@@ -81,7 +81,12 @@ def update_reference(reference, scenario):
 
 
 # Generic sensitivity analysis
-def sensitivity_sweep(com, reference, parameter, values, out):
+def sensitivity_sweep(com, reference, parameter, values, out, save_individual=False):
+    """Sweep one contract parameter and solve R, I and C for every value.
+
+    Writes <parameter>_sweep.csv (summary metrics) and <parameter>_hourly.csv (community profiles);
+    with save_individual=True also <parameter>_individual.csv (member x hour results, used by Fig. 6 for the cap).
+    """
 
     rows = []
     individual_rows = []
@@ -126,11 +131,12 @@ def sensitivity_sweep(com, reference, parameter, values, out):
             rows.append(row)
 
             # Individual hourly results
-            individual = results["individual"].copy()
-            individual["parameter"] = parameter
-            individual["value"] = value
-            individual["mode"] = mode
-            individual_rows.append(individual)
+            if save_individual:
+                individual = results["individual"].copy()
+                individual["parameter"] = parameter
+                individual["value"] = value
+                individual["mode"] = mode
+                individual_rows.append(individual)
 
             # Community hourly results
             hourly = results["community"].copy().reset_index()
@@ -146,7 +152,8 @@ def sensitivity_sweep(com, reference, parameter, values, out):
 
         # Save results after every parameter value
         pd.DataFrame(rows).to_csv(out / f"{parameter}_sweep.csv", index=False)
-        pd.concat(individual_rows, ignore_index=True).to_csv(out / f"{parameter}_individual.csv", index=False)
+        if save_individual:
+            pd.concat(individual_rows, ignore_index=True).to_csv(out / f"{parameter}_individual.csv", index=False)
         pd.concat(hourly_rows, ignore_index=True).to_csv(out / f"{parameter}_hourly.csv", index=False)
 
     return pd.DataFrame(rows)
@@ -210,14 +217,11 @@ if __name__ == "__main__":
     discount_results = sensitivity_sweep(com, reference, "discount", discounts, out)
 
     # Cap sensitivity
-    cap_results = sensitivity_sweep(com, reference, "cap", cap_multipliers, out)
+    cap_results = sensitivity_sweep(com, reference, "cap", cap_multipliers, out, save_individual=True)
 
     # Penalty sensitivity
     penalty_results = sensitivity_sweep(com, reference, "penalty", penalties, out)
 
-    # Combine all sensitivity results
-    all_results = pd.concat([discount_results, cap_results, penalty_results], ignore_index=True)
-    all_results.to_csv(out / "all_sensitivity_results.csv", index=False)
     # Combined discount and cap sensitivity
     discount_cap_results = sweep_discount_cap(com, reference, discounts, cap_multipliers, out)
 

@@ -41,7 +41,6 @@ def run_q1(com, mode, out):
     out.mkdir(parents=True, exist_ok=True)
     results["individual"].to_csv(out / "individual.csv", index=False)
     results["community"].to_csv(out / "community.csv")
-    pd.DataFrame([results["summary"]]).to_csv(out / "summary.csv", index=False)
 
     print(f"\nOutputs written to {out}")
     return results

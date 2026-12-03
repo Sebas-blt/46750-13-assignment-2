@@ -1,2 +1,0 @@
-cost_DKK,daily_import_kWh,peak_import_kW,exceedance_kWh,congested_hours,daily_net_import_kWh,daily_net_export_kWh,peak_net_import_kW,net_exceedance_kWh,max_net_exceedance_kW,net_congested_hours,net_hours_within_cap,net_peak_hour,total_disutility_DKK,total_abs_deviation_kWh,total_consumption_kWh
-398.24169418282634,173.38637119113574,27.599999999999994,66.35210526315788,9,173.26637119113573,17.840000000000003,27.599999999999994,66.35210526315788,18.209999999999994,9,15,11,3.654999999999997,14.499999999999991,258.71999999999997
