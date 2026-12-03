@@ -1,133 +1,94 @@
-# 46750 - Assignment 2: An Energy Community as a Flexibility Provider
+# 46750 - Assignment 2: An Energy Community Providing Grid Services (Group 13)
 
-Starter package for **Group Assignment 2** of *46750 - Optimization in Modern Power Systems* (DTU).
-It contains the input data of every question (in `data/`), the Assignment 1 data loader extended to a
-community and the scenario-generation module of Question 3 (in `src/`), and the instructions below.
-The assignment text (*Assignment 2 - Instructions* in DTU Learn) is the reference for the questions; this
-README documents the data and the code conventions.
-
-**Getting your own copy.** Download the package from DTU Learn (or use the template repository, if one is
-announced, with **Use this template -> Create a new repository**). Using the Python code is recommended but
-not required; the input data in `data/` must be used as provided, and the scenarios of Question 3
-must be drawn with the rules of the uncertainty file (the module in `src/` implements them exactly).
-
-**Submitting your code.** As in Assignment 1: attach your complete project code as a single `.zip` to your
-submission in DTU Learn, or give the link to your group's repository on the front page of your report
-(accessible to the graders, not modified after the deadline). The README must let the graders reproduce
-every number and figure of the report with one command per experiment; the scenarios you generate and any
-data you add are part of the code deliverable and must be documented here.
+Code and results of Group 13 for Assignment 2 of *46750 - Optimization in Modern Power Systems* (DTU, Fall 2026).
+Every number, table and figure of the report is produced by the commands of Section 2 and saved
+automatically under `results/`. The input data in `data/` is the starter package, unchanged; every variation
+of the base case is built in code.
 
 ## 1. Setup
 
-### 1.1 Python environment
-
-Use one of the two options (both install the same packages).
-
-**Option A - pip and venv**
 ```bash
-python -m venv venv
-source venv/bin/activate            # macOS / Linux
-# venv\Scripts\activate.bat         # Windows cmd
-# venv\Scripts\Activate.ps1         # Windows PowerShell
+python -m venv venv && source venv/bin/activate     # or: conda env create -f environment.yaml && conda activate 46750-a2
 pip install -r requirements.txt
 ```
 
-**Option B - conda**
-```bash
-conda env create -f environment.yaml
-conda activate 46750-a2
+The models are solved with Gurobi (`gurobipy`) and need the academic licence (`grbgetkey <your-key>`):
+the restricted licence shipped with the package (2000 variables/constraints) is too small for every model of the assignment.
+
+All commands below are run **from the repository root** (the scripts in `src/` use package-relative imports,
+hence `python -m src.<module>`).
+
+## 2. Reproducing the results
+
+### 2.1 Question 1 - Is the community worth forming?
+
+Run the four commands in this order (steps 2 and 3 are independent; step 4 reads the outputs of steps 1-3).
+
+| Step | Command | What it does | Outputs (in `results/base/d1/Q1/`) | Report |
+|---|---|---|---|---|
+| 1 | `python main.py --question Q1 --mode all` | Solves the reference model R, the individual contracts I and the central dispatch C on the base case (day d1), prints R against the official reference values of the contract file, and compares the three models | `R/`, `I/`, `C/` (`individual.csv`: member x hour; `community.csv`: aggregate hourly), `comparison.csv` (summary metrics of the three models against R) | Table 3 |
+| 2 | `python -m src.sensitivity_q1` | Contract sweeps, one parameter at a time: discount beta in [0, 1] (21 values), cap scaled by 0.5-2.0 (31 values), penalty alpha in [0.5, 20] DKK/kWh (11 values); then the joint discount x cap grid | `sensitivity/{discount,cap,penalty}_sweep.csv` (metrics per value and model), `{discount,cap,penalty}_hourly.csv` (community profiles), `cap_individual.csv` (member x hour, cap sweep only), `discount_cap_sweep.csv` | Figs. 2-6 |
+| 3 | `python -m src.settlement_q1` | Limit-case validation (C without cap and with the full tariffs on each member's own flows reproduces R; the script stops with an error otherwise), then the dual settlement of C: internal prices, individual rationality of every member against R and I, budget of the manager. Also checks that the manager's surplus equals the congestion rent sum_t mu_t * cap_t, splits that rent per member (`congestion_rent_C_DKK`), and compares each member's exceedance under I with its physical lower bound (`unavoidable_exceedance_I_kWh`) | `settlement/individual_settlement.csv`, `hourly_settlement.csv`, `individual_hourly.csv`, `manager_budget.csv` | Table 4, Fig. 7 |
+| 4 | `python -m src.plotting_q1` | Draws every figure of Question 1 from the CSV files of steps 1-3 | `figures/01_...png` to `figures/11_...png` | Figs. 1-7 |
+
+Single models can also be solved one at a time: `python main.py --question Q1 --mode R` (or `I`, `C`).
+All four commands accept `--day d1`...`d7` and `--community <name>` (default: base case, d1); the outputs then go to
+`results/<community>/<day>/Q1/`. The report uses the base case only.
+Step 2 solves about 1 500 LPs and takes a few minutes; steps 1, 3 and 4 take seconds.
+
+**Figures of the report.**
+
+| Report | File in `results/base/d1/Q1/figures/` |
+|---|---|
+| Fig. 1 - hourly import under R, I, C | `01_base_case_import.png` |
+| Fig. 2 - discount sensitivity | `03_discount_sensitivity.png` |
+| Fig. 3 - cap sensitivity | `04_cap_sensitivity.png` |
+| Fig. 4 - penalty sensitivity | `05_penalty_sensitivity.png` |
+| Fig. 5 - discount x cap profitability regions | `06_discount_cap_heatmap.png` |
+| Fig. 6 - load deviation by class against the cap | `07_flexibility_by_class.png` |
+| Fig. 7 - individual benefits under the dual settlement | `10_individual_rationality.png` |
+
+`02_base_case_cost.png`, `08_hourly_flexibility.png`, `09_internal_prices.png` and `11_manager_budget.png`
+support the analysis and are not reproduced in the report.
+
+**Model switches.** R, I and C are one class, `CommunityModel(com, mode=...)` in `src/model_q1.py`:
+
+| `mode` | Model | Objective | Extra variables and constraints |
+|---|---|---|---|
+| `"R"` | no contract | energy at p_t, full tariffs on each member's own import/export, PV cost, disutility | - |
+| `"I"` | individual contracts | discounted tariffs on own flows, alpha + beta*tau_imp on own exceedance | `exceedance[i,t]`, `individual_cap[i,t]` |
+| `"C"` | central dispatch, community contract | discounted tariffs and penalty on the metered exchange, PV cost, disutility | `community_import/export/exceedance[t]`, `community_balance[t]` (dual = internal price x_t), `community_cap[t]` (dual = cap multiplier) |
+
+Contract variations are built in code by `modify_contract(com, parameter, value)` in `src/sensitivity_q1.py`
+(the data files are never edited). In model I the shares kappa_i of the contract file are kept when the cap is scaled.
+
+### 2.2 Question 2 - Can price signals achieve what central dispatch does?
+
+*To be completed by the authors of Question 2.*
+
+### 2.3 Question 3 - How to steer consumers whose response is uncertain?
+
+*To be completed by the authors of Question 3 (commands, in-sample / out-of-sample sizes and seeds).*
+
+## 3. Repository structure
+
 ```
-
-### 1.2 Gurobi licence
-
-The code uses [Gurobi](https://www.gurobi.com) through the `gurobipy` package. **The restricted licence
-shipped with the package (2000 variables/constraints) is not large enough for Questions 2 and 3** - sixteen
-members' KKT systems with binaries, replicated per scenario. Request the
-free [academic licence](https://www.gurobi.com/academia/academic-program-and-licenses/) with your DTU
-e-mail and activate it with `grbgetkey <your-key>` (on the DTU network or VPN) before you start. Every member's
-problem is a linear program, so the single-level reformulations of Questions 2-3 are mixed-integer linear programs (KKT
-conditions, big-M or SOS1 complementarity, strong-duality linearization of the payments); use a time limit and a MIP gap.
-
-### 1.3 Check that everything works
-```bash
-python main.py                  # loads the base case (16 members, day d1) and prints a summary
-python main.py --members        # ... plus the Assignment 1 summary of every member
-python main.py --demo           # ... plus the scenario-generation demonstration (Question 3)
-```
-
-## 2. Repository structure
-
-```
-main.py                        Entry point: load a community -> summarize (extend with one function per experiment)
+main.py                    Entry point: loads a community and runs a question (--question, --mode)
 src/
-  data_loader.py               load_community("base", day="d1") -> CommunityData:
-                                 .members     one Assignment 1 InputData per member (same attribute names as in Assignment 1)
-                                 .contract    ContractData: cap, penalty, discount, individual caps and shares of model I
-  scenario_generation.py       Question 3: independent preference scenarios per member, merged into joint scenarios (numpy only)
-data/
-  appliance_params.json        SHARED catalogue (Assignment 1 format): the loads FL_L1-FL_L4 (linear disutility 0.25-2.0 DKK/kWh), PV_01_S, BAT_01_S
-  bus_params.json              SHARED connection point: day-1 prices and the grid tariffs (unchanged from Assignment 1)
-  weekly_profiles.json         Seven days d1-d7 of prices, PV availability ratios and reference load factors
-  params_community_base.json   The base-case community (16 members: 4 slopes x 4 asset classes) - the Assignment 1 case-file format (the only community shipped)
-  dso_contract_params.json     The capacity limitation contract and the individual contracts of the benchmark model I
-  preference_uncertainty_params.json   Question 3: uncertainty about the members' preference parameters
-  community_base_case.png/.svg, setup_R.png/.svg, setup_I.png/.svg   Figures 1-3 of the assignment (reference, individual contracts, community contract; schematic)
-  fig_q3_scenarios.png/.svg    Figure 4 of the assignment (how the scenarios of Question 3 are generated)
-results/                       Written by your code (git-ignored)
-requirements.txt, environment.yaml, .gitignore
+  data_loader.py           Starter package: load_community("base", day="d1") -> CommunityData (members + contract)
+  scenario_generation.py   Starter package: preference scenarios of Question 3
+  model_q1.py              CommunityModel: the models R, I and C as one parametrized LP (Gurobi)
+  sensitivity_q1.py        Q1 contract sweeps (discount, cap, penalty, discount x cap)
+  settlement_q1.py         Q1 limit-case validation, dual settlement, individual rationality, manager budget
+  plotting_q1.py           Q1 figures
+data/                      Input data of the starter package (unchanged; described in Section 4)
+results/base/d1/Q1/        All outputs of Question 1 (committed, so the numbers can be checked without re-running)
+requirements.txt, environment.yaml
 ```
 
-No model code is shipped. Your Assignment 1 code base - the `FlexibleConsumerModel` built on `InputData`,
-your scenario helpers and your plotting - is the natural starting point: every member of the community
-*is* an Assignment 1 consumer, loaded into the same `InputData` class (Section 4). Build the community
-models of the assignment (R, I, C, DP, ...) as one parametrized class with switches rather than as copies,
-and the variations of the base case (Section 4.3) as named configurations.
+## 4. Input data (starter package)
 
-## 3. How to use the code
-
-**From a notebook or your own script** (run from the repository root):
-```python
-from src.data_loader import load_community
-from src import scenario_generation as sg
-
-com = load_community("base")                       # day d1
-print(com.summary())
-for m in com.members:                              # Assignment 1 InputData objects
-    print(m.consumer_id, m.archetype, m.linear_disutility, m.min_daily_energy_kWh, m.pv_max_kW, m.battery_capacity_kWh)
-
-cap   = com.contract.capacity_limit_kW             # 24 values, kW, at the connection point
-beta  = com.contract.tariff_discount_ratio         # 0.75 in the base case
-alpha = com.contract.penalty_DKK_per_kWh           # 10 in the base case
-cap_i = com.contract.individual_capacity_limit_kW  # {consumer_id: 24 values}  (benchmark model I)
-
-com_d4 = load_community("base", day="d4")          # another day of the week (prices, PV, reference profiles and cap)
-com_nb = load_community("base")                    # a member-mix variation, built in code (Section 4.3): no batteries
-for m in com_nb.members:
-    for k in [k for k in vars(m) if k.startswith("battery_")]:
-        setattr(m, k, None)
-
-# Question 3: five joint scenarios with the members' reference profiles uncertain (the daily minimum follows); cL at its base value
-app, par = com.raw["appliance_params"], com.raw["params"]
-rules3 = sg.load_json("preference_uncertainty_params.json")
-scenarios = sg.draw_preference_scenarios(app, par, rules3, n=5, seed=1)                  # quantities=("profile",) by default
-# ... or tune the hyper-parameters per quantity and per member, draw, and merge yourself:
-spec = sg.rules_to_spec(rules3, [c["consumer_id"] for c in par["consumers"]])
-sg.set_rule(spec, "profile", None, n_scenarios=10, lo=0.9, hi=1.1, mean=1.0, kappa=4.0)  # all members
-sg.set_rule(spec, "cL", "C4", n_scenarios=10, lo=0.6, hi=1.4, mean=1.0, kappa=2.0)       # one member; cL uncertain as a variation
-scaling = sg.draw_scaling_scenarios(spec, seed=1)                 # {quantity: {consumer_id: array of theta}}
-joint = sg.merge_scenarios(app, par, scaling, mode="aligned")     # joint scenarios with .index, .theta, .members
-
-```
-
-**Conventions.** The hourly resolution makes kW and kWh/h numerically interchangeable, as in Assignment 1.
-`InputData` carries the *full* tariffs of `bus_params.json`; the discount of the contract is in
-`ContractData.tariff_discount_ratio` and applies to the metered flows of the community (model C) or of the
-member (model I) as the assignment defines them. The notation of the assignment follows Assignment 1
-(price p_t, tariffs tau_imp / tau_exp, member variables q_imp, q_exp, l, g, battery p_ch, p_dis, s) with a
-member index; the community's import and export at the connection point are P_imp_t and P_exp_t, the cap
-is P_DSO_t (`capacity_limit_kW`).
-
-## 4. Input data
+The rest of this README is the data documentation of the starter package, kept for reference.
 
 All input data lives in `data/`, in the conventions of Assignment 1: every field name carries its unit
 (`_kW`, `_kWh`, `_KWh_per_hour`, `_DKK_per_kWh`, `_DKK_per_kWh2`), ratios and capacity factors are
@@ -296,16 +257,3 @@ assignment gives the same list with the rules that keep a variation consistent.
 | d) Members' parameters | On each `InputData`: `linear_disutility` (one factor for all members keeps the ordering of the slopes); `max_hourly_deviation_kWh` (recompute `load_lower_kWh` / `load_upper_kWh`); `min_daily_energy_kWh` as a ratio of `reference_load.sum()`; `pv_max_kW` (rescale `pv_available`); `battery_capacity_kWh` (scale `battery_max_charge_kW` / `battery_max_discharge_kW` with it). | Keep `reference_load <= load_max_kWh`. A daily minimum above the reference energy forces consumption beyond the preferred profile: say so if intended. Change the same parameter for all members unless heterogeneity is the point. |
 | e) Model variations | Switches of your model class (battery end-of-day; cap as hard constraint or penalty; Question 2 objective, requirements, hard or soft, price bound and regularization; Question 3 cap treatment, requirements per scenario or in expectation, risk measure). | One switch at a time, on the same data. Name the variant with a superscript. |
 | f) Uncertainty, Question 3 | `sg.set_rule(spec, quantity, consumer_id, n_scenarios=..., lo=..., hi=..., mean=..., kappa=...)` for `"profile"` (the base study) or `"cL"` (the disutility slope uncertain instead, or as well); in-sample `N`, out-of-sample size, seeds. | Same out-of-sample set and common random numbers across the models compared. Seeds reported. |
-
-Write each variation as a small function that returns a modified copy (`with_discount(com, 0.25)`, `without_batteries(com)`),
-so that every variant is reproducible from a name and a value, and run your model class over the variants as named
-configurations with outputs saved under `results/`. If you add appliances, communities or scenarios, follow the same
-file structures and document them here (file, fields, units, seeds).
-
-## 5. What is expected of your code
-
-As in Assignment 1: keep data loading, model building, solving and plotting separate; document every function you add
-(a short docstring with inputs, outputs and units); make each experiment of the report runnable with a single command
-and save its outputs under `results/`; fix and report the seeds of every scenario set; and commit regularly with
-meaningful messages - the git history is also a record of everyone's contribution. The graders should be able to open
-the code, follow this README, and reproduce every number and figure of the report.
