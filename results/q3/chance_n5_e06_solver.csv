@@ -1,0 +1,2 @@
+experiment,mode,n,seed,alpha,risk_weight,epsilon,status,solutions,runtime,variables,binaries,constraints,best_bound,objective,mip_gap,expected_welfare,expected_budget,training_budget_loss_probability,allowed_violation_probability,permitted_violation_probability
+chance_n5_e06,chance,5,1,0.8,0.5,0.6,9,1,120.07480096817017,36069,13285,42738,370.1308525309292,375.97703184574465,0.015549299078498021,375.97703184574254,-6.681322162194192e-12,0.6000000000000001,0.6,0.6000000000000001

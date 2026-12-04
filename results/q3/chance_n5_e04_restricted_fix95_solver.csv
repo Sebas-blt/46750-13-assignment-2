@@ -1,0 +1,2 @@
+experiment,mode,n,seed,alpha,risk_weight,epsilon,status,solutions,runtime,variables,binaries,constraints,best_bound
+chance_n5_e04_restricted_fix95,chance,5,1,0.8,0.5,0.4,3,0,0.1614220142364502,36069,13285,42738,inf

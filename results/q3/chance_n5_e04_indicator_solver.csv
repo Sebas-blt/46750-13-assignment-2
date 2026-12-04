@@ -1,0 +1,2 @@
+experiment,mode,n,seed,alpha,risk_weight,epsilon,status,solutions,runtime,variables,binaries,constraints,best_bound
+chance_n5_e04_indicator,chance,5,1,0.8,0.5,0.4,9,0,600.1275999546051,36069,13285,42738,370.13085253092913
