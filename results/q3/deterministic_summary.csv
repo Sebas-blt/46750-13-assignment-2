@@ -1,0 +1,2 @@
+mean_cost,std_cost,worst_cost,VaR,CVaR,mean_budget,worst_budget,budget_loss_frequency,mean_budget_deficit,IR_violation_frequency,joint_IR_violation_frequency,mean_IR_violation_total,expected_IR_violating_consumers,mean_cap_exceedance
+380.4239897623523,18.834901814280318,450.49384534842966,402.0099936428048,419.4917367529232,-4.399434756051862,-49.73816032192386,54.0,5.53505805361721,7.875000000000002,80.00000000000003,0.9401017350291212,0,0.5903910144174411

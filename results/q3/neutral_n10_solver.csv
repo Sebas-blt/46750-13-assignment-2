@@ -1,0 +1,2 @@
+experiment,mode,n,seed,alpha,risk_weight,epsilon,status,solutions,runtime,variables,binaries,constraints,best_bound
+neutral_n10,neutral,10,1,0.8,0.5,0.2,9,0,600.1451280117035,72104,26560,85457,375.9354499315108
