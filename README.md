@@ -64,7 +64,16 @@ Contract variations are built in code by `modify_contract(com, parameter, value)
 
 ### 2.2 Question 2 - Can price signals achieve what central dispatch does?
 
-*To be completed by the authors of Question 2.*
+Run the commands below from the repository root with the Python environment activated and a valid Gurobi licence.
+
+| Command | Purpose |
+|---|---|
+| `python main.py --question Q2 --variant cap` | shows DP reproduces C |
+| `python main.py --question Q2 --variant polytope` | The feasibility table |
+| `python main.py --question Q2 --variant bb --time-limit 1800` | budget balance with uniform prices |
+| `python main.py --question Q2 --variant bb_ir --soft-ir --time-limit 1800` | adds IR as a penelised slack |
+| `python -m src.sensitivity_q2` | Sensitivity study |
+| `python -m src.plotting_q2` | The three figures |
 
 ### 2.3 Question 3 - How to steer consumers whose response is uncertain?
 
