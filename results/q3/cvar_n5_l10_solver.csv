@@ -1,0 +1,2 @@
+experiment,mode,n,seed,alpha,risk_weight,epsilon,status,solutions,runtime,variables,binaries,constraints,best_bound,objective,mip_gap,expected_welfare,expected_budget,training_budget_loss_probability,training_VaR,training_CVaR
+cvar_n5_l10,cvar,5,1,0.8,1.0,0.2,9,4,600.0830709934235,36070,13280,42742,375.43797427637855,384.1800377976173,0.022755121716771666,375.9770318286343,1.653353720598716e-08,0.6000000000000001,383.9108525861855,384.1800377976178
